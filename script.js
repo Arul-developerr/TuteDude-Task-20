@@ -1,176 +1,222 @@
+/* =========================================================
+   FreshFold — booking script
+   Rebuilt after mentor feedback:
+     1. Real EmailJS integration on "Book now" (was a fake
+        setTimeout before)
+     2. Manual for-loops swapped for array methods like
+        .find(), .some(), .map() and .reduce() — cleaner and
+        easier to read once you get used to them
+   ========================================================= */
+
+/* ---------- EmailJS setup ----------
+   Steps I followed from the EmailJS docs (emailjs.com/docs):
+   1. Created a free account on emailjs.com
+   2. Added an Email Service (Gmail) -> got a SERVICE_ID
+   3. Made an Email Template with {{to_name}}, {{to_email}},
+      {{order_summary}} and {{total_amount}} variables ->
+      got a TEMPLATE_ID
+   4. Grabbed my Public Key from Account > General
+   Full walkthrough is in README.md so anyone can set up
+   their own keys without touching this file.
+*/
+const EMAILJS_PUBLIC_KEY = "ICf9591T6xjU4z06b";
+const EMAILJS_SERVICE_ID = "service_wtlz5g8";
+const EMAILJS_TEMPLATE_ID = "template_5r1xe8d";
+
+// emailjs is loaded from the <script> tag in index.html
+emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+
+/* ---------- Data ---------- */
 const services = [
-  { id: 1, name: "Dry Cleaning",           price: 200 },
-  { id: 2, name: "Wash & Fold",            price: 100 },
-  { id: 3, name: "Ironing",                price: 30  },
-  { id: 4, name: "Stain Removal",          price: 500 },
+  { id: 1, name: "Dry Cleaning", price: 200 },
+  { id: 2, name: "Wash & Fold", price: 100 },
+  { id: 3, name: "Ironing", price: 30 },
+  { id: 4, name: "Stain Removal", price: 500 },
   { id: 5, name: "Leather & Suede Cleaning", price: 999 },
   { id: 6, name: "Wedding Dress Cleaning", price: 2800 },
 ];
 
+// cart just stores the ids of the services the user picked
 let cart = [];
 
-function makeRupeeString(number) {
-  return "₹" + number.toFixed(2);
+/* ---------- Small helpers ---------- */
+
+// turns 200 into "₹200.00"
+function formatRupees(amount) {
+  return `₹${amount.toFixed(2)}`;
 }
 
-const serviceListEl = document.getElementById('serviceList');
-const cartBodyEl = document.getElementById('cartBody');
-const cartTableEl = document.getElementById('cartTable');
-const cartEmptyEl = document.getElementById('cartEmpty');
-const totalAmountEl = document.getElementById('totalAmount');
+// looks up a full service object from just its id
+function getServiceById(id) {
+  return services.find((service) => service.id === id);
+}
 
+/* ---------- Element references ---------- */
+const serviceListEl = document.getElementById("serviceList");
+const cartBodyEl = document.getElementById("cartBody");
+const cartTableEl = document.getElementById("cartTable");
+const cartEmptyEl = document.getElementById("cartEmpty");
+const totalAmountEl = document.getElementById("totalAmount");
+
+/* ---------- Rendering ---------- */
+
+// draws the list of services with Add/Remove buttons
 function renderServices() {
-  let htmlString = "";
-  
-  for (let i = 0; i < services.length; i++) {
-    const s = services[i];
-    
-    let inCart = false;
-    for (let j = 0; j < cart.length; j++) {
-      if (cart[j] === s.id) {
-        inCart = true;
-      }
-    }
+  serviceListEl.innerHTML = services
+    .map((service) => {
+      const inCart = cart.includes(service.id);
+      const buttonLabel = inCart ? "Remove Item" : "Add Item";
+      const buttonClass = inCart ? "item-btn added" : "item-btn";
 
-    let buttonText = "Add Item";
-    let buttonClass = "item-btn";
-    
-    if (inCart === true) {
-      buttonText = "Remove Item";
-      buttonClass = "item-btn added";
-    }
-
-    htmlString = htmlString + '<div class="service-row">';
-    htmlString = htmlString +   '<div class="service-info">';
-    htmlString = htmlString +     '<div>';
-    htmlString = htmlString +       '<div class="service-name">' + s.name + '</div>';
-    htmlString = htmlString +       '<div class="service-price mono">' + makeRupeeString(s.price) + '</div>';
-    htmlString = htmlString +     '</div>';
-    htmlString = htmlString +   '</div>';
-    htmlString = htmlString +   '<button class="' + buttonClass + '" data-id="' + s.id + '">';
-    htmlString = htmlString +     buttonText;
-    htmlString = htmlString +   '</button>';
-    htmlString = htmlString + '</div>';
-  }
-  
-  serviceListEl.innerHTML = htmlString;
+      return `
+        <div class="service-row">
+          <div class="service-info">
+            <div>
+              <div class="service-name">${service.name}</div>
+              <div class="service-price mono">${formatRupees(service.price)}</div>
+            </div>
+          </div>
+          <button class="${buttonClass}" data-id="${service.id}">${buttonLabel}</button>
+        </div>
+      `;
+    })
+    .join("");
 }
 
+// draws the cart table + running total
 function renderCart() {
-  if (cart.length === 0) {
-    cartTableEl.style.display = 'none';
-    cartEmptyEl.style.display = 'block';
-    totalAmountEl.textContent = makeRupeeString(0);
-  } else {
-    cartTableEl.style.display = 'table';
-    cartEmptyEl.style.display = 'none';
-    
-    let cartHtmlString = "";
-    let totalAmount = 0;
+  const hasItems = cart.length > 0;
 
-    for (let i = 0; i < cart.length; i++) {
-      const cartItemId = cart[i];
-      let currentService = null;
-      
-      for (let k = 0; k < services.length; k++) {
-        if (services[k].id === cartItemId) {
-          currentService = services[k];
-        }
-      }
+  cartTableEl.style.display = hasItems ? "table" : "none";
+  cartEmptyEl.style.display = hasItems ? "none" : "block";
 
-      totalAmount = totalAmount + currentService.price;
-
-      const rowNumber = i + 1;
-      cartHtmlString = cartHtmlString + '<tr>';
-      cartHtmlString = cartHtmlString +   '<td class="no">' + rowNumber + '</td>';
-      cartHtmlString = cartHtmlString +   '<td>' + currentService.name;
-      cartHtmlString = cartHtmlString +   '<td class="price mono">' + makeRupeeString(currentService.price) + '</td>';
-      cartHtmlString = cartHtmlString + '</tr>';
-    }
-    
-    cartBodyEl.innerHTML = cartHtmlString;
-    totalAmountEl.textContent = makeRupeeString(totalAmount);
+  if (!hasItems) {
+    totalAmountEl.textContent = formatRupees(0);
+    return;
   }
+
+  cartBodyEl.innerHTML = cart
+    .map((id, index) => {
+      const service = getServiceById(id);
+      return `
+        <tr>
+          <td class="no">${index + 1}</td>
+          <td>${service.name}</td>
+          <td class="price mono">${formatRupees(service.price)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const total = cart.reduce((sum, id) => sum + getServiceById(id).price, 0);
+  totalAmountEl.textContent = formatRupees(total);
 }
 
+/* ---------- Cart logic ---------- */
+
+// adds the service if it isn't in the cart yet, removes it if it is
 function toggleItem(id) {
   const idAsNumber = Number(id);
-  let foundIndex = -1;
-  
-  for (let i = 0; i < cart.length; i++) {
-    if (cart[i] === idAsNumber) {
-      foundIndex = i;
-    }
-  }
-  
-  if (foundIndex === -1) {
-    cart.push(idAsNumber);
-  } else {
-    cart.splice(foundIndex, 1);
-  }
-  
+  const alreadyInCart = cart.includes(idAsNumber);
+
+  cart = alreadyInCart
+    ? cart.filter((itemId) => itemId !== idAsNumber)
+    : [...cart, idAsNumber];
+
   renderServices();
   renderCart();
 }
 
-serviceListEl.addEventListener('click', function(e) {
-  const btn = e.target.closest('.item-btn');
-  if (btn !== null) {
-    toggleItem(btn.getAttribute('data-id'));
-  }
+// event delegation so we don't need a listener per button
+serviceListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest(".item-btn");
+  if (btn) toggleItem(btn.dataset.id);
 });
 
-cartBodyEl.addEventListener('click', function(e) {
-  const btn = e.target.closest('.remove-x');
-  if (btn !== null) {
-    toggleItem(btn.getAttribute('data-id'));
-  }
+/* ---------- Smooth scroll from hero button ---------- */
+document.getElementById("heroBookBtn")?.addEventListener("click", () => {
+  document.getElementById("booking").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
-renderServices();
-renderCart();
+/* ---------- Booking form + EmailJS ---------- */
+const bookBtn = document.getElementById("bookNowBtn");
+const formError = document.getElementById("formError");
+const emailError = document.getElementById("emailError");
+const thankYou = document.getElementById("thankYou");
 
-const heroBtn = document.getElementById('heroBookBtn');
-if (heroBtn !== null) {
-  heroBtn.addEventListener('click', function() {
-    document.getElementById('booking').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+const fullNameInput = document.getElementById("fullName");
+const emailInput = document.getElementById("emailId");
+const phoneInput = document.getElementById("phoneNumber");
+
+// builds a plain-text list of the items for the email body,
+// e.g. "Dry Cleaning (₹200.00), Ironing (₹30.00)"
+function buildOrderSummary() {
+  return cart
+    .map((id) => {
+      const service = getServiceById(id);
+      return `${service.name} (${formatRupees(service.price)})`;
+    })
+    .join(", ");
 }
 
-const bookBtn = document.getElementById('bookNowBtn');
-const formError = document.getElementById('formError');
-const thankYou = document.getElementById('thankYou');
+function getCartTotal() {
+  return cart.reduce((sum, id) => sum + getServiceById(id).price, 0);
+}
 
-bookBtn.addEventListener('click', function() {
-  const fullName = document.getElementById('fullName').value.trim();
-  const email = document.getElementById('emailId').value.trim();
-  const phone = document.getElementById('phoneNumber').value.trim();
+bookBtn.addEventListener("click", () => {
+  const fullName = fullNameInput.value.trim();
+  const email = emailInput.value.trim();
+  const phone = phoneInput.value.trim();
 
-  formError.classList.remove('show');
-  thankYou.classList.remove('show');
+  formError.classList.remove("show");
+  emailError.classList.remove("show");
+  thankYou.classList.remove("show");
 
-  if (cart.length === 0 || fullName === "" || email === "" || phone === "") {
-    formError.classList.add('show');
+  const formIsIncomplete = [fullName, email, phone].some((value) => value === "");
+
+  if (cart.length === 0 || formIsIncomplete) {
+    formError.classList.add("show");
     return;
   }
 
   bookBtn.disabled = true;
-  bookBtn.textContent = "Processing...";
+  bookBtn.textContent = "Sending confirmation...";
 
-  setTimeout(function() {
-    bookBtn.disabled = false;
-    bookBtn.textContent = "Book now";
-    
-    thankYou.classList.add('show');
-    
-    cart = [];
-    renderServices();
-    renderCart();
-    
-    document.getElementById('fullName').value = "";
-    document.getElementById('emailId').value = "";
-    document.getElementById('phoneNumber').value = "";
-  }, 1000); 
+  // These keys have to match the {{variable}} names in the
+  // EmailJS template — see README.md for the template setup.
+  const templateParams = {
+    to_name: fullName,
+    to_email: email,
+    phone_number: phone,
+    order_summary: buildOrderSummary(),
+    total_amount: formatRupees(getCartTotal()),
+  };
+
+  emailjs
+    .send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, templateParams)
+    .then(() => {
+      thankYou.classList.add("show");
+
+      cart = [];
+      renderServices();
+      renderCart();
+
+      fullNameInput.value = "";
+      emailInput.value = "";
+      phoneInput.value = "";
+    })
+    .catch((err) => {
+      // If EmailJS fails (bad keys, offline, etc.) let the user know
+      // instead of silently pretending it worked.
+      console.error("EmailJS send failed:", err);
+      emailError.classList.add("show");
+    })
+    .finally(() => {
+      bookBtn.disabled = false;
+      bookBtn.textContent = "Book now";
+    });
 });
 
-
+/* ---------- First paint ---------- */
+renderServices();
+renderCart();
